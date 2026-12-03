@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Burpee AI">
+<meta name="theme-color" content="#0d47a1">
+<title>Ujian Burpee AI</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f4f6fb; color: #1a1a1a; }
+  header { background: #0d47a1; color: #fff; padding: 12px 16px; }
+  header h1 { margin: 0; font-size: 1.2rem; }
+  header p { margin: 2px 0 0; font-size: .8rem; opacity: .85; }
+  main { max-width: 900px; margin: 0 auto; padding: 12px; }
+  #stage { position: relative; width: 100%; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9; }
+  #stage video, #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .cermin { transform: scaleX(-1); }
+  #papan { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; pointer-events: none; }
+  .kotak { background: rgba(0,0,0,.6); color: #fff; border-radius: 10px; padding: 6px 12px; text-align: center; }
+  .kotak small { display: block; font-size: .7rem; opacity: .8; }
+  .kotak b { font-size: 2rem; line-height: 1; }
+  #besar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 4rem; font-weight: 800; color: #fff; text-shadow: 0 2px 12px #000; pointer-events: none; text-align: center; }
+  #status { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: #fff; border-left: 6px solid #9e9e9e; font-weight: 600; }
+  #status.ok { border-color: #2e7d32; }
+  #status.amaran { border-color: #ef6c00; }
+  .kawalan { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kawalan input, .kawalan select { grid-column: span 2; }
+  input, select, button, .btn { font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #c5cae9; background: #fff; }
+  button, .btn { background: #1565c0; color: #fff; border: none; font-weight: 600; cursor: pointer; text-align: center; }
+  button:disabled { background: #9e9e9e; cursor: not-allowed; }
+  #btnMula { background: #2e7d32; }
+  #btnHenti { background: #c62828; }
+  .sekunder { background: #546e7a; }
+  h2 { font-size: 1rem; margin: 20px 0 8px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; font-size: .9rem; }
+  th, td { padding: 8px; border-bottom: 1px solid #eee; text-align: left; }
+  th { background: #e8eaf6; }
+  .baris-butang { display: flex; gap: 8px; margin-top: 8px; }
+  .baris-butang button { flex: 1; }
+  details { background: #fff; border-radius: 10px; padding: 10px 12px; margin-top: 16px; font-size: .9rem; }
+  summary { font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ujian Burpee 1 Minit (AI)</h1>
+  <p>Kiraan automatik menggunakan MediaPipe Pose</p>
+</header>
+
+<main>
+  <div id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div id="papan">
+      <div class="kotak"><small>ULANGAN</small><b id="kiraan">0</b></div>
+      <div class="kotak"><small>MASA</small><b id="masa">60</b></div>
+    </div>
+    <div id="besar"></div>
+  </div>
+
+  <div id="status">Memuatkan model AI…</div>
+
+  <div class="kawalan">
+    <input id="nama" placeholder="Nama murid" autocomplete="off">
+    <select id="tempoh">
+      <option value="60">Tempoh: 60 saat</option>
+      <option value="30">Tempoh: 30 saat</option>
+    </select>
+    <button id="btnKamera" disabled>Hidupkan Kamera</button>
+    <button id="btnTukar" class="sekunder" disabled>Tukar Kamera</button>
+    <label class="btn sekunder" style="grid-column: span 2;">Atau pilih video rakaman
+      <input type="file" id="fail" accept="video/*" hidden>
+    </label>
+    <button id="btnMula" disabled>Mula Ujian</button>
+    <button id="btnHenti" disabled>Henti</button>
+  </div>
+
+  <h2>Rekod Skor</h2>
+  <table>
+    <thead><tr><th>#</th><th>Nama</th><th>Ulangan</th><th>Tempoh</th><th>Tarikh</th></tr></thead>
+    <tbody id="jadual"></tbody>
+  </table>
+  <div class="baris-butang">
+    <button id="btnCSV" class="sekunder">Muat turun CSV</button>
+    <button id="btnPadam" class="sekunder">Padam semua rekod</button>
+  </div>
+
+  <details>
+    <summary>Panduan penggunaan</summary>
+    <ol>
+      <li>Rakam dari <b>sisi</b> murid (pandangan sisi), jarak 2–3 meter.</li>
+      <li>Pastikan <b>seluruh badan</b> (kepala hingga kaki) kelihatan sepanjang ujian, termasuk ketika plank.</li>
+      <li>Satu ulangan dikira apabila murid: berdiri tegak → turun ke posisi plank → kembali berdiri tegak.</li>
+      <li>Ulangan yang tidak sampai plank lurus atau tidak berdiri tegak tidak dikira.</li>
+      <li>Guru disarankan menyemak semula kiraan AI, terutamanya pada percubaan awal.</li>
+    </ol>
+  </details>
+</main>
+
+<script type="module">
+import { PoseLandmarker, FilesetResolver, DrawingUtils }
+  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+// ================= TETAPAN (boleh diubah) =================
+const SUDUT_BERDIRI  = 30;   // Badan dikira tegak jika condong kurang daripada 30° dari garis menegak
+const SUDUT_PLANK    = 60;   // Badan dikira mendatar jika condong lebih daripada 60°
+const LUTUT_LURUS    = 150;  // Sudut lutut minimum ketika berdiri (180° = lurus sepenuhnya)
+const BADAN_LURUS    = 140;  // Sudut bahu–pinggul–buku lali minimum ketika plank
+const BINGKAI_STABIL = 3;    // Bilangan bingkai berturut-turut untuk mengesahkan satu posisi
+const KEYAKINAN_MIN  = 0.5;  // Tahap keyakinan minimum bahawa sendi kelihatan
+// ===========================================================
+
+const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const WASM_URL  = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+const elKiraan = $("kiraan"), elMasa = $("masa"), elBesar = $("besar"), elStatus = $("status");
+const btnKamera = $("btnKamera"), btnTukar = $("btnTukar"), btnMula = $("btnMula"), btnHenti = $("btnHenti");
+
+let landmarker, pelukis;
+let strim = null, kameraDepan = false, sumber = null;   // sumber: "kamera" atau "video"
+let berjalan = false, masaMula = 0, tempoh = 60, kiraan = 0;
+let fasa = "TUNGGU_PLANK";                               // TUNGGU_PLANK atau TUNGGU_BERDIRI
+let calon = null, bilCalon = 0;
+let masaVideoAkhir = -1, masaDetekAkhir = 0;
+let audio = null;
+
+// ---------- 1. Muatkan model ----------
+async function muatModel() {
+  const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
+  const pilihan = d => ({
+    baseOptions: { modelAssetPath: MODEL_URL, delegate: d },
+    runningMode: "VIDEO",
+    numPoses: 1
+  });
+  try {
+    landmarker = await PoseLandmarker.createFromOptions(fileset, pilihan("GPU"));
+  } catch (e) {
+    landmarker = await PoseLandmarker.createFromOptions(fileset, pilihan("CPU"));
+  }
+  pelukis = new DrawingUtils(ctx);
+  btnKamera.disabled = false;
+  btnTukar.disabled = false;
+  setStatus("Model sedia. Hidupkan kamera atau pilih video.", "ok");
+  requestAnimationFrame(gelung);
+}
+
+// ---------- 2. Kamera dan video ----------
+function hentiStrim() {
+  if (strim) strim.getTracks().forEach(t => t.stop());
+  strim = null;
+}
+
+async function hidupkanKamera() {
+  try {
+    hentiStrim();
+    video.removeAttribute("src");
+    strim = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: kameraDepan ? "user" : "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    video.srcObject = strim;
+    await video.play();
+    sumber = "kamera";
+    setCermin(kameraDepan);
+    btnMula.disabled = false;
+    setStatus("Kamera hidup. Pastikan seluruh badan kelihatan dari sisi.", "ok");
+  } catch (e) {
+    setStatus("Kamera tidak dapat dibuka: " + e.message, "amaran");
+  }
+}
+
+function setCermin(ya) {
+  video.classList.toggle("cermin", ya);
+  canvas.classList.toggle("cermin", ya);
+}
+
+$("fail").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  hentiStrim();
+  video.srcObject = null;
+  video.src = URL.createObjectURL(f);
+  video.loop = false;
+  sumber = "video";
+  setCermin(false);
+  video.onloadeddata = () => {
+    video.pause();
+    btnMula.disabled = false;
+    setStatus("Video dimuatkan. Tekan Mula Ujian untuk menganalisis.", "ok");
+  };
+});
+
+video.addEventListener("ended", () => { if (berjalan) tamat(); });
+
+// ---------- 3. Pengiraan sudut ----------
+function titik(l) { return { x: l.x * canvas.width, y: l.y * canvas.height }; }
+
+function sudut(a, b, c) {           // sudut di titik b (darjah)
+  const ab = { x: a.x - b.x, y: a.y - b.y }, cb = { x: c.x - b.x, y: c.y - b.y };
+  const m = Math.hypot(ab.x, ab.y) * Math.hypot(cb.x, cb.y);
+  if (!m) return 0;
+  const kos = (ab.x * cb.x + ab.y * cb.y) / m;
+  return Math.acos(Math.min(1, Math.max(-1, kos))) * 180 / Math.PI;
+}
+
+function condong(bahu, pinggul) {   // 0° = tegak, 90° = mendatar
+  return Math.atan2(Math.abs(bahu.x - pinggul.x), Math.abs(bahu.y - pinggul.y)) * 180 / Math.PI;
+}
+
+function nampak(l) {
+  const v = (l.visibility === undefined || l.visibility === 0) ? 1 : l.visibility;
+  const dalamBingkai = l.x > -0.05 && l.x < 1.05 && l.y > -0.05 && l.y < 1.05;
+  return dalamBingkai ? v : 0;
+}
+
+// ---------- 4. Kenal pasti posisi ----------
+function kenalPosisi(lm) {
+  const kiri = [11, 23, 25, 27], kanan = [12, 24, 26, 28];   // bahu, pinggul, lutut, buku lali
+  const purata = ids => ids.reduce((s, i) => s + nampak(lm[i]), 0) / ids.length;
+  const sisi = purata(kiri) >= purata(kanan) ? kiri : kanan;
+  if (purata(sisi) < KEYAKINAN_MIN) return { posisi: "TIDAK_NAMPAK" };
+
+  const [bahu, pinggul, lutut, bukuLali] = sisi.map(i => titik(lm[i]));
+  const c = condong(bahu, pinggul);
+  const sLutut = sudut(pinggul, lutut, bukuLali);
+  const sBadan = sudut(bahu, pinggul, bukuLali);
+
+  let posisi = "LAIN";
+  if (c < SUDUT_BERDIRI && sLutut > LUTUT_LURUS && bahu.y < pinggul.y) posisi = "BERDIRI";
+  else if (c > SUDUT_PLANK && sBadan > BADAN_LURUS) posisi = "PLANK";
+  return { posisi, c, sLutut, sBadan };
+}
+
+function kemaskiniPosisi(p) {
+  if (p === calon) bilCalon++;
+  else { calon = p; bilCalon = 1; }
+  if (bilCalon !== BINGKAI_STABIL || !berjalan) return;
+
+  if (fasa === "TUNGGU_PLANK" && p === "PLANK") {
+    fasa = "TUNGGU_BERDIRI";
+  } else if (fasa === "TUNGGU_BERDIRI" && p === "BERDIRI") {
+    kiraan++;
+    elKiraan.textContent = kiraan;
+    fasa = "TUNGGU_PLANK";
+    bip(880, 0.08);
+  }
+}
+
+// ---------- 5. Gelung utama ----------
+function gelung() {
+  if (video.readyState >= 2 && video.videoWidth) {
+    if (canvas.width !== video.videoWidth) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
+    if (video.currentTime !== masaVideoAkhir) {
+      masaVideoAkhir = video.currentTime;
+      const ts = Math.max(performance.now(), masaDetekAkhir + 1);
+      masaDetekAkhir = ts;
+      const hasil = landmarker.detectForVideo(video, ts);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (hasil.landmarks && hasil.landmarks.length) {
+        const lm = hasil.landmarks[0];
+        pelukis.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, { color: "#00e5ff", lineWidth: 3 });
+        pelukis.drawLandmarks(lm, { color: "#ff3d00", radius: 3 });
+        const r = kenalPosisi(lm);
+        kemaskiniPosisi(r.posisi);
+        paparPosisi(r);
+      } else {
+        kemaskiniPosisi("TIDAK_NAMPAK");
+        paparPosisi({ posisi: "TIDAK_NAMPAK" });
+      }
+    }
+    if (berjalan) kemaskiniMasa();
+  }
+  requestAnimationFrame(gelung);
+}
+
+function paparPosisi(r) {
+  const label = {
+    BERDIRI: "Berdiri tegak ✔",
+    PLANK: "Posisi plank ✔",
+    LAIN: "Sedang bergerak…",
+    TIDAK_NAMPAK: "Badan tidak kelihatan sepenuhnya. Undur kamera atau ubah sudut."
+  }[r.posisi];
+  const seterusnya = !berjalan ? "" :
+    (fasa === "TUNGGU_PLANK" ? " | Seterusnya: turun ke plank" : " | Seterusnya: berdiri tegak");
+  setStatus(label + seterusnya, r.posisi === "TIDAK_NAMPAK" ? "amaran" : "ok");
+}
+
+function setStatus(teks, jenis = "") {
+  elStatus.textContent = teks;
+  elStatus.className = jenis;
+}
+
+// ---------- 6. Pemasa ujian ----------
+function masaSekarang() { return sumber === "video" ? video.currentTime : performance.now() / 1000; }
+const tidur = ms => new Promise(r => setTimeout(r, ms));
+
+async function mulaUjian() {
+  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  tempoh = Number($("tempoh").value);
+  kiraan = 0; fasa = "TUNGGU_PLANK";
+  elKiraan.textContent = 0; elMasa.textContent = tempoh;
+  btnMula.disabled = true; btnHenti.disabled = false;
+
+  if (sumber === "video") {
+    video.currentTime = 0;
+    await video.play();
+  } else {
+    for (let i = 3; i > 0; i--) { elBesar.textContent = i; bip(600, 0.15); await tidur(1000); }
+    elBesar.textContent = "MULA!";
+    setTimeout(() => { if (elBesar.textContent === "MULA!") elBesar.textContent = ""; }, 700);
+  }
+  bip(1000, 0.3);
+  masaMula = masaSekarang();
+  berjalan = true;
+}
+
+function kemaskiniMasa() {
+  const baki = Math.max(0, tempoh - (masaSekarang() - masaMula));
+  elMasa.textContent = Math.ceil(baki);
+  if (baki <= 0) tamat();
+}
+
+function tamat() {
+  berjalan = false;
+  bip(400, 0.6);
+  if (sumber === "video") video.pause();
+  elBesar.textContent = "TAMAT: " + kiraan;
+  simpanRekod();
+  btnMula.disabled = false; btnHenti.disabled = true;
+}
+
+function henti() {
+  berjalan = false;
+  if (sumber === "video") video.pause();
+  elBesar.textContent = "";
+  setStatus("Ujian dihentikan. Skor tidak disimpan.", "amaran");
+  btnMula.disabled = false; btnHenti.disabled = true;
+}
+
+function bip(frek, saat) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = frek; o.connect(g); g.connect(audio.destination);
+  g.gain.value = 0.2; o.start(); o.stop(audio.currentTime + saat);
+}
+
+// ---------- 7. Rekod skor ----------
+const KUNCI = "rekodBurpee";
+function bacaRekod() { try { return JSON.parse(localStorage.getItem(KUNCI)) || []; } catch (e) { return []; } }
+function tulisRekod(r) { try { localStorage.setItem(KUNCI, JSON.stringify(r)); } catch (e) {} }
+
+function simpanRekod() {
+  const r = bacaRekod();
+  r.push({
+    nama: $("nama").value.trim() || "Tanpa nama",
+    ulangan: kiraan,
+    tempoh,
+    tarikh: new Date().toLocaleString("ms-MY")
+  });
+  tulisRekod(r);
+  paparRekod();
+}
+
+function paparRekod() {
+  const r = bacaRekod();
+  const tb = $("jadual");
+  tb.innerHTML = "";
+  r.forEach((x, i) => {
+    const tr = document.createElement("tr");
+    [i + 1, x.nama, x.ulangan, x.tempoh + " s", x.tarikh].forEach(v => {
+      const td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+}
+
+$("btnCSV").addEventListener("click", () => {
+  const r = bacaRekod();
+  const esc = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const csv = ["Bil,Nama,Ulangan,Tempoh (s),Tarikh"]
+    .concat(r.map((x, i) => [i + 1, x.nama, x.ulangan, x.tempoh, x.tarikh].map(esc).join(",")))
+    .join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+  a.download = "rekod_burpee.csv";
+  a.click();
+});
+
+$("btnPadam").addEventListener("click", () => {
+  if (confirm("Padam semua rekod skor?")) { tulisRekod([]); paparRekod(); }
+});
+
+// ---------- 8. Butang ----------
+btnKamera.addEventListener("click", hidupkanKamera);
+btnTukar.addEventListener("click", () => { kameraDepan = !kameraDepan; hidupkanKamera(); });
+btnMula.addEventListener("click", mulaUjian);
+btnHenti.addEventListener("click", henti);
+
+paparRekod();
+muatModel().catch(e => setStatus("Gagal memuatkan model: " + e.message, "amaran"));
+</script>
+</body>
+</html>
